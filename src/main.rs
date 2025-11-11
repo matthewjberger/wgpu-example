@@ -1,6 +1,23 @@
-// #![windows_subsystem = "windows"] // uncomment this to suppress terminal on windows
+use clap::Parser;
 
-fn main() -> Result<(), winit::error::EventLoopError> {
+#[derive(Parser)]
+#[command(author, version, about, long_about = None)]
+struct Args {
+    #[cfg(feature = "openxr")]
+    #[arg(long)]
+    openxr: bool,
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(feature = "openxr")]
+    {
+        let args = Args::parse();
+        if args.openxr {
+            app_core::run_xr()?;
+            return Ok(());
+        }
+    }
+
     let event_loop = winit::event_loop::EventLoop::builder().build()?;
     event_loop.set_control_flow(winit::event_loop::ControlFlow::Poll);
     let mut app = app_core::App::default();
