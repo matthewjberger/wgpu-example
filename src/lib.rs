@@ -307,10 +307,31 @@ impl ApplicationHandler for App {
                 let delta_time = now - *last_render_time;
                 *last_render_time = now;
 
-                #[cfg(target_arch = "wasm32")]
+                #[cfg(any(target_arch = "wasm32", target_os = "android"))]
                 let mut gui_input = gui_state.take_egui_input(window);
-                #[cfg(not(target_arch = "wasm32"))]
+                #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
                 let gui_input = gui_state.take_egui_input(window);
+
+                #[cfg(target_os = "android")]
+                {
+                    use winit::platform::android::WindowExtAndroid;
+                    let content_rect = window.content_rect();
+                    let window_size = window.inner_size();
+                    let pixels_per_point = gui_state.egui_ctx().pixels_per_point();
+                    if content_rect.right > content_rect.left
+                        && content_rect.bottom > content_rect.top
+                    {
+                        let right_inset = (window_size.width as i32 - content_rect.right).max(0);
+                        let bottom_inset = (window_size.height as i32 - content_rect.bottom).max(0);
+                        gui_input.safe_area_insets =
+                            Some(egui::SafeAreaInsets(egui::epaint::MarginF32 {
+                                left: content_rect.left.max(0) as f32 / pixels_per_point,
+                                right: right_inset as f32 / pixels_per_point,
+                                top: content_rect.top.max(0) as f32 / pixels_per_point,
+                                bottom: bottom_inset as f32 / pixels_per_point,
+                            }));
+                    }
+                }
 
                 #[cfg(target_arch = "wasm32")]
                 {
@@ -358,61 +379,69 @@ impl ApplicationHandler for App {
                     pixels_per_point,
                     platform_output,
                     ..
-                } = gui_state.egui_ctx().run_ui(gui_input, |ui| {
-                    egui::Panel::top("top").show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            egui::MenuBar::new().ui(ui, |ui| {
-                                ui.menu_button("File", |ui| {
-                                    if ui.button("Load").clicked() {
-                                        ui.close();
-                                    }
-                                    if ui.button("Save").clicked() {
-                                        ui.close();
-                                    }
+                } = gui_state.egui_ctx().run_ui(gui_input, |root_ui| {
+                    let content_rect = root_ui.ctx().content_rect();
+                    root_ui.scope_builder(egui::UiBuilder::new().max_rect(content_rect), |ui| {
+                        egui::Panel::top("top").show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                egui::MenuBar::new().ui(ui, |ui| {
+                                    ui.menu_button("File", |ui| {
+                                        if ui.button("Load").clicked() {
+                                            ui.close();
+                                        }
+                                        if ui.button("Save").clicked() {
+                                            ui.close();
+                                        }
+                                        ui.separator();
+                                        if ui.button("Import").clicked() {
+                                            ui.close();
+                                        }
+                                    });
+
+                                    ui.menu_button("Edit", |ui| {
+                                        if ui.button("Clear").clicked() {
+                                            ui.close();
+                                        }
+                                        if ui.button("Reset").clicked() {
+                                            ui.close();
+                                        }
+                                    });
+
                                     ui.separator();
-                                    if ui.button("Import").clicked() {
-                                        ui.close();
-                                    }
+
+                                    ui.label(
+                                        egui::RichText::new(title)
+                                            .color(egui::Color32::LIGHT_GREEN),
+                                    );
+
+                                    ui.separator();
                                 });
 
-                                ui.menu_button("Edit", |ui| {
-                                    if ui.button("Clear").clicked() {
-                                        ui.close();
-                                    }
-                                    if ui.button("Reset").clicked() {
-                                        ui.close();
-                                    }
-                                });
-
-                                ui.separator();
-
-                                ui.label(
-                                    egui::RichText::new(title).color(egui::Color32::LIGHT_GREEN),
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::RIGHT),
+                                    |ui| {
+                                        ui.add_space(10.0);
+                                        ui.label(
+                                            egui::RichText::new("v0.1.0")
+                                                .color(egui::Color32::ORANGE),
+                                        );
+                                        ui.separator();
+                                    },
                                 );
-
-                                ui.separator();
-                            });
-
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::RIGHT), |ui| {
-                                ui.add_space(10.0);
-                                ui.label(
-                                    egui::RichText::new("v0.1.0").color(egui::Color32::ORANGE),
-                                );
-                                ui.separator();
                             });
                         });
-                    });
 
-                    egui::Panel::left("left").show(ui, |ui| {
-                        ui.heading("Scene Tree");
-                    });
+                        egui::Panel::left("left").show(ui, |ui| {
+                            ui.heading("Scene Tree");
+                        });
 
-                    egui::Panel::right("right").show(ui, |ui| {
-                        ui.heading("Inspector");
-                    });
+                        egui::Panel::right("right").show(ui, |ui| {
+                            ui.heading("Inspector");
+                        });
 
-                    egui::Panel::bottom("Console").show(ui, |ui| {
-                        ui.heading("Console");
+                        egui::Panel::bottom("Console").show(ui, |ui| {
+                            ui.heading("Console");
+                        });
                     });
                 });
 
@@ -718,72 +747,6 @@ impl Gpu {
 
         Self {
             surface,
-            device,
-            queue,
-            surface_config,
-            surface_format,
-        }
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    pub async fn new_async_headless() -> Self {
-        let instance =
-            wgpu::Instance::new(InstanceDescriptor::new_without_display_handle_from_env());
-
-        let adapter = instance
-            .request_adapter(&wgpu::RequestAdapterOptions {
-                power_preference: wgpu::PowerPreference::default(),
-                compatible_surface: None,
-                force_fallback_adapter: false,
-                apply_limit_buckets: false,
-            })
-            .await
-            .expect("Failed to request adapter!");
-
-        let (device, queue) = {
-            log::info!("WGPU Adapter Features: {:#?}", adapter.features());
-            adapter
-                .request_device(&wgpu::DeviceDescriptor {
-                    label: Some("WGPU Device"),
-                    memory_hints: wgpu::MemoryHints::default(),
-                    required_features: wgpu::Features::default(),
-                    required_limits: wgpu::Limits::default().using_resolution(adapter.limits()),
-                    experimental_features: wgpu::ExperimentalFeatures::disabled(),
-                    trace: wgpu::Trace::Off,
-                })
-                .await
-                .expect("Failed to request a device!")
-        };
-
-        let surface_format = wgpu::TextureFormat::Rgba8UnormSrgb;
-        let surface_config = wgpu::SurfaceConfiguration {
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-            format: surface_format,
-            width: 1,
-            height: 1,
-            present_mode: wgpu::PresentMode::Fifo,
-            alpha_mode: wgpu::CompositeAlphaMode::Opaque,
-            view_formats: vec![],
-            desired_maximum_frame_latency: 2,
-            color_space: wgpu::SurfaceColorSpace::Auto,
-        };
-
-        let dummy_surface = unsafe {
-            let handle =
-                wgpu::rwh::RawDisplayHandle::Windows(wgpu::rwh::WindowsDisplayHandle::new());
-            let window_handle = wgpu::rwh::RawWindowHandle::Win32(
-                wgpu::rwh::Win32WindowHandle::new(std::num::NonZeroIsize::new(1).unwrap()),
-            );
-            instance
-                .create_surface_unsafe(wgpu::SurfaceTargetUnsafe::RawHandle {
-                    raw_display_handle: Some(handle),
-                    raw_window_handle: window_handle,
-                })
-                .unwrap()
-        };
-
-        Self {
-            surface: dummy_surface,
             device,
             queue,
             surface_config,
