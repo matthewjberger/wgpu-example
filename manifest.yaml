@@ -11,6 +11,7 @@ android:
         required: false
         version: 1
     application:
+      theme: "@android:style/Theme.DeviceDefault.NoActionBar"
       meta_data:
         - name: com.oculus.supportedDevices
           value: quest2|questpro|quest3|quest3s
