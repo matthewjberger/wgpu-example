@@ -39,7 +39,7 @@ All platforms are driven through the [`justfile`](./justfile). Run `just` (no ar
 | Android (all archs) | -                               | `just build-android-all`    |
 | Steam Deck          | `just build-steamdeck && just deploy-steamdeck` | `just build-steamdeck` |
 | OpenXR VR (Desktop) | `just run-openxr`               | `just build-openxr`         |
-| OpenXR VR (Quest)   | `just build-android-openxr` + `adb install -r target/x/release/android/app_core.apk` | `just build-android-openxr` |
+| OpenXR VR (Quest)   | `just run-android-openxr DEVICE_ID` | `just build-android-openxr` |
 
 First-time setup per platform: `just init-wasm`, `just init-android`, `just init-steamdeck`.
 
@@ -108,14 +108,18 @@ just build-webgl
 ### Android
 
 **Prerequisites:**
-- [xbuild](https://github.com/rust-mobile/xbuild)
-- Android SDK and NDK
+- [LLVM](https://releases.llvm.org/) on `PATH` (`clang`, `lld`, `llvm-ar`, `llvm-readobj`)
+- `adb` on `PATH` (Android `platform-tools`)
 - Connected Android device or emulator (API level 24+)
+
+You do not need to install the Android NDK. [xbuild](https://github.com/rust-mobile/xbuild) downloads the NDK and SDK files it needs on the first build.
 
 **First-time setup:**
 ```bash
 just init-android
 ```
+
+This adds the Rust Android targets and installs xbuild from git master. Do not install xbuild from crates.io: that release has a [linker bug](https://github.com/rust-mobile/xbuild/issues/164) that breaks x86_64 builds. Run `x doctor` to check that xbuild finds your tools.
 
 **Build and run:**
 ```bash
@@ -125,7 +129,11 @@ just run-android DEVICE_ID # e.g., just run-android RFCY61DZZKT
 
 Connect via USB with USB debugging enabled, or use wireless debugging (see below).
 
-The build uses `--features android` which enables wgpu's Vulkan backend.
+Every Android build must pass `--features android`, which selects the Android-specific code paths. The recipes pass it for you. wgpu uses Vulkan when the device has it and falls back to GLES.
+
+One `manifest.yaml` serves the windowed app and the Quest app. Android phones ignore the Quest entries in it.
+
+x86_64 builds (`just run-android-x64`, `just build-android-all`) create `libs/x86_64/` on demand. xbuild's `runtime_libs` scan requires a directory for each ABI you build, and the repo only ships `libs/arm64-v8a/` for Quest.
 
 <details>
 <summary><strong>Wireless Debugging Setup</strong></summary>
@@ -149,6 +157,8 @@ The build uses `--features android` which enables wgpu's Vulkan backend.
 just build-android              # Build only (windowed app)
 just build-android-all          # Build for arm64 and x64
 just build-android-openxr       # Build for Meta Quest VR
+just run-android-openxr DEVICE_ID     # Run the VR build on a Meta Quest
+just install-android-openxr DEVICE_ID # Install the VR build without running
 just install-android DEVICE_ID  # Install without running
 just connect-android IP:PORT    # Connect over wireless ADB
 just list-android               # List connected devices
@@ -183,7 +193,7 @@ If you'd rather stay on the command line, install the cmdline-tools and use `sdk
 Then accept licenses and install components (set `ANDROID_HOME` to your SDK root first):
 
 ```bash
-sdkmanager --licenses    # On Windows PowerShell, see note below
+sdkmanager --licenses    # On Windows, run this from cmd.exe: yes | sdkmanager --licenses
 sdkmanager --install "platform-tools" "emulator" "platforms;android-34" "system-images;android-34;google_apis;x86_64"
 ```
 
@@ -199,8 +209,6 @@ $dirs = "$env:ANDROID_HOME\emulator", "$env:ANDROID_HOME\platform-tools", "$env:
 # macOS / Linux (add to ~/.zshrc or ~/.bashrc)
 export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
 ```
-
-> **Windows PowerShell note:** stdin piping to `sdkmanager --licenses` is unreliable. Either run it from `cmd.exe` (`yes | sdkmanager --licenses`), or write the license accept files directly, see the snippet at the bottom of this section.
 
 **2. Verify hardware acceleration.**
 
@@ -223,29 +231,6 @@ just start-android-emulator wgpu_test    # in one shell
 just run-android-x64 emulator-5554       # in another
 ```
 
-`just run-android-x64` requires xbuild from git master - `cargo install xbuild` from crates.io ships v0.2.0 which has a [linker bug](https://github.com/rust-mobile/xbuild/issues/164) for `--arch x64` (passes `--target=aarch64-linux-android` to clang while linking x86_64 objects). `just init-android` already pulls from master.
-
-The recipe also creates `libs/x86_64/` on demand. xbuild's `runtime_libs` scan in `manifest.yaml` requires the per-ABI directory to exist for any ABI you build, even though the repo only ships `libs/arm64-v8a/libopenxr_loader.so` for Quest.
-
-<details>
-<summary>Windows PowerShell license workaround</summary>
-
-```powershell
-$licDir = Join-Path $env:ANDROID_HOME "licenses"
-New-Item -Path $licDir -ItemType Directory -Force | Out-Null
-@{
-  "android-sdk-license"           = "24333f8a63b6825ea9c5514f83c2829b004d1fee`nd56f5187479451eabf01fb78af6dfcb131a6481e`n8933bad161af4178b1185d1a37fbf41ea5269c55"
-  "android-sdk-preview-license"   = "84831b9409646a918e30573bab4c9c91346d8abd"
-  "android-googletv-license"      = "601085b94cd77f0b54ff86406957099ebe79c4d6"
-  "google-gdk-license"            = "33b6a2b64607f11b759f320ef9dff4ae5c47d97a"
-  "mips-android-sysimage-license" = "e9acab5b5fbb560a72cfaecce8946896ff6aab9d"
-  "android-sdk-arm-dbt-license"   = "859f317696f67ef3d7f30a50a5560e7834b43903"
-  "intel-android-extra-license"   = "d975f751698a77b662f1254ddbeed3901e976f5a"
-}.GetEnumerator() | ForEach-Object {
-  Set-Content -Path (Join-Path $licDir $_.Key) -Value $_.Value -NoNewline -Encoding ASCII
-}
-```
-</details>
 </details>
 
 ### Steam Deck
@@ -293,19 +278,15 @@ Native standalone VR for Meta Quest 2, Quest Pro, Quest 3, and Quest 3S.
 - All Android prerequisites (see above)
 - Meta Quest device with Developer Mode enabled
 
-**Build:**
+**Build and run:**
 ```bash
-just build-android-openxr
+just list-android                    # Find your Quest's device ID
+just run-android-openxr DEVICE_ID    # Build, install and start
 ```
 
-This produces an APK at `target/x/release/android/app_core.apk`.
+To install without starting the app, run `just install-android-openxr DEVICE_ID`.
 
-**Install on Quest:**
-```bash
-adb install -r target/x/release/android/app_core.apk
-```
-
-Or use [SideQuest](https://sidequestvr.com) to drag and drop the APK onto your Quest.
+`just build-android-openxr` builds only. It produces an APK at `target/x/release/android/app_core.apk`, which you can also drag and drop onto your Quest with [SideQuest](https://sidequestvr.com).
 
 The app appears in your Quest library under "Unknown Sources".
 

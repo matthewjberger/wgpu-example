@@ -15,24 +15,21 @@ path = "src/main.rs"
 
 [dependencies]
 bytemuck = { version = "1.25.2", features = ["derive"] }
+glam = { version = "0.34.3", features = ["bytemuck", "serde"] }
 log = "0.4.35"
-nalgebra-glm = { version = "0.21.0", features = [
-    "convert-bytemuck",
-    "serde-serialize",
-] }
 web-time = "1.1.0"
-wgpu = { version = "30", default-features = false }
-winit = "0.31.0-beta.4"
+wgpu = { version = "31", default-features = false }
+winit = "0.31.0-beta.5"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 ash = { version = "0.38", optional = true }
-env_logger = "0.11.11"
+env_logger = "0.11.13"
 gpu-allocator = { version = "0.28", optional = true }
-pollster = "1.0.2"
-wgpu-hal = { version = "30", features = ["vulkan"], optional = true }
+pollster = "1.0.3"
+wgpu-hal = { version = "31", features = ["vulkan"], optional = true }
 
 [target.'cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))'.dependencies]
-openxr = { version = "0.22", features = ["static", "loaded"], optional = true }
+openxr = { version = "0.23", features = ["static", "loaded"], optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 console_error_panic_hook = "0.1.7"
@@ -46,7 +43,7 @@ android-activity = { version = "0.6", features = ["native-activity"] }
 android_logger = "0.15"
 ndk-context = "0.1"
 ndk-sys = "0.6"
-openxr = { version = "0.22", default-features = false, features = ["loaded"], optional = true }
+openxr = { version = "0.23", default-features = false, features = ["loaded"], optional = true }
 
 [features]
 default = ["wgpu/default"]
