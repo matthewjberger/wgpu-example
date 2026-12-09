@@ -14,6 +14,22 @@ const VK_TARGET_VERSION_ASH: u32 = vk::make_api_version(
     VK_TARGET_VERSION.patch(),
 );
 
+const STORAGE_BINDING_SIZE_ALIGNMENT: u64 = 4;
+
+fn indirect_validation_limits(adapter_limits: &wgpu::Limits) -> wgpu::Limits {
+    let largest_offset = u64::from(u32::MAX);
+    wgpu::Limits {
+        max_buffer_size: adapter_limits.max_buffer_size.min(largest_offset),
+        max_uniform_buffer_binding_size: adapter_limits
+            .max_uniform_buffer_binding_size
+            .min(largest_offset),
+        max_storage_buffer_binding_size: adapter_limits
+            .max_storage_buffer_binding_size
+            .min(largest_offset & !(STORAGE_BINDING_SIZE_ALIGNMENT - 1)),
+        ..adapter_limits.clone()
+    }
+}
+
 #[repr(C)]
 #[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
 struct MeshUniform {
@@ -220,31 +236,34 @@ impl XrContext {
             .ok_or("Failed to expose adapter")?;
 
         let wgpu_features = wgpu_exposed_adapter.features;
+        let wgpu_limits = indirect_validation_limits(&wgpu_exposed_adapter.capabilities.limits);
         let enabled_extensions = wgpu_exposed_adapter
             .adapter
             .required_device_extensions(wgpu_features);
 
-        let device_exts = [ash::khr::swapchain::NAME];
+        if !wgpu_features.contains(wgpu::Features::MULTIVIEW) {
+            return Err("Vulkan physical device doesn't support multiview".into());
+        }
+
+        let family_index =
+            unsafe { vk_instance.get_physical_device_queue_family_properties(vk_physical_device) }
+                .iter()
+                .position(|family| family.queue_flags.contains(vk::QueueFlags::GRAPHICS))
+                .ok_or("Vulkan physical device has no graphics queue family")?;
+        let family_index = u32::try_from(family_index)?;
 
         let (wgpu_open_device, vk_device_ptr, queue_family_index) = {
-            let extensions_cchar: Vec<_> = device_exts.iter().map(|s| s.as_ptr()).collect();
+            let extensions_cchar: Vec<_> = enabled_extensions.iter().map(|s| s.as_ptr()).collect();
             let mut enabled_phd_features = wgpu_exposed_adapter
                 .adapter
                 .physical_device_features(&enabled_extensions, wgpu_features);
-            let family_index = 0;
             let family_info = vk::DeviceQueueCreateInfo::default()
                 .queue_family_index(family_index)
                 .queue_priorities(&[1.0]);
             let family_infos = [family_info];
-            let mut physical_device_multiview_features = vk::PhysicalDeviceMultiviewFeatures {
-                multiview: vk::TRUE,
-                ..Default::default()
-            };
             let info = enabled_phd_features
                 .add_to_device_create(
-                    vk::DeviceCreateInfo::default()
-                        .queue_create_infos(&family_infos)
-                        .push_next(&mut physical_device_multiview_features),
+                    vk::DeviceCreateInfo::default().queue_create_infos(&family_infos),
                 )
                 .enabled_extension_names(&extensions_cchar);
 
@@ -279,7 +298,7 @@ impl XrContext {
                     None,
                     &enabled_extensions,
                     wgpu_features,
-                    &wgpu::Limits::default(),
+                    &wgpu_limits,
                     &wgpu::MemoryHints::Performance,
                     family_info.queue_family_index,
                     0,
@@ -296,14 +315,13 @@ impl XrContext {
         let wgpu_instance =
             unsafe { wgpu::Instance::from_hal::<wgpu_hal::api::Vulkan>(wgpu_vk_instance) };
         let wgpu_adapter = unsafe { wgpu_instance.create_adapter_from_hal(wgpu_exposed_adapter) };
-        let limits = wgpu_adapter.limits();
         let (wgpu_device, wgpu_queue) = unsafe {
             wgpu_adapter.create_device_from_hal(
                 wgpu_open_device,
                 &wgpu::DeviceDescriptor {
                     label: None,
                     required_features: wgpu_features,
-                    required_limits: limits,
+                    required_limits: wgpu_limits,
                     memory_hints: wgpu::MemoryHints::Performance,
                     experimental_features: wgpu::ExperimentalFeatures::disabled(),
                     trace: wgpu::Trace::Off,
@@ -376,11 +394,19 @@ impl XrContext {
         let stage =
             session.create_reference_space(xr::ReferenceSpaceType::STAGE, xr::Posef::IDENTITY)?;
 
+        let swapchain_format = u32::try_from(vk::Format::R8G8B8A8_SRGB.as_raw())?;
+        if !session
+            .enumerate_swapchain_formats()?
+            .contains(&swapchain_format)
+        {
+            return Err("OpenXR runtime doesn't support the R8G8B8A8_SRGB swapchain format".into());
+        }
+
         let swapchain = session.create_swapchain(&xr::SwapchainCreateInfo {
             create_flags: xr::SwapchainCreateFlags::EMPTY,
             usage_flags: xr::SwapchainUsageFlags::COLOR_ATTACHMENT
                 | xr::SwapchainUsageFlags::SAMPLED,
-            format: vk::Format::R8G8B8A8_SRGB.as_raw() as _,
+            format: swapchain_format,
             sample_count: 1,
             width: resolution.0,
             height: resolution.1,
@@ -411,7 +437,7 @@ impl XrContext {
                             sample_count: 1,
                             dimension: wgpu::TextureDimension::D2,
                             format: wgpu::TextureFormat::Rgba8UnormSrgb,
-                            usage: wgpu::TextureUses::COLOR_TARGET | wgpu::TextureUses::COPY_DST,
+                            usage: wgpu::TextureUses::COLOR_TARGET,
                             memory_flags: wgpu_hal::MemoryFlags::empty(),
                             view_formats: vec![],
                         },
@@ -433,8 +459,7 @@ impl XrContext {
                             sample_count: 1,
                             dimension: wgpu::TextureDimension::D2,
                             format: wgpu::TextureFormat::Rgba8UnormSrgb,
-                            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                                | wgpu::TextureUsages::COPY_DST,
+                            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
                             view_formats: &[],
                         },
                         wgpu::TextureUses::UNINITIALIZED,
@@ -533,8 +558,8 @@ impl XrContext {
                 compilation_options: Default::default(),
             }),
             primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleStrip,
-                strip_index_format: Some(wgpu::IndexFormat::Uint32),
+                topology: wgpu::PrimitiveTopology::TriangleList,
+                strip_index_format: None,
                 front_face: wgpu::FrontFace::Cw,
                 cull_mode: None,
                 unclipped_depth: false,
