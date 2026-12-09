@@ -371,7 +371,32 @@ impl ApplicationHandler for App {
                     platform_output,
                     ..
                 } = gui_state.egui_ctx().run_ui(gui_input, |root_ui| {
+                    let viewport_rect = root_ui.ctx().viewport_rect();
                     let content_rect = root_ui.ctx().content_rect();
+                    let panel_fill = root_ui.visuals().panel_fill;
+                    let system_bar_areas = [
+                        egui::Rect::from_min_max(
+                            viewport_rect.min,
+                            egui::pos2(viewport_rect.max.x, content_rect.min.y),
+                        ),
+                        egui::Rect::from_min_max(
+                            egui::pos2(viewport_rect.min.x, content_rect.max.y),
+                            viewport_rect.max,
+                        ),
+                        egui::Rect::from_min_max(
+                            egui::pos2(viewport_rect.min.x, content_rect.min.y),
+                            egui::pos2(content_rect.min.x, content_rect.max.y),
+                        ),
+                        egui::Rect::from_min_max(
+                            egui::pos2(content_rect.max.x, content_rect.min.y),
+                            egui::pos2(viewport_rect.max.x, content_rect.max.y),
+                        ),
+                    ];
+                    for system_bar_area in system_bar_areas {
+                        root_ui
+                            .painter()
+                            .rect_filled(system_bar_area, 0.0, panel_fill);
+                    }
                     root_ui.scope_builder(egui::UiBuilder::new().max_rect(content_rect), |ui| {
                         egui::Panel::top("top").show(ui, |ui| {
                             ui.horizontal(|ui| {
