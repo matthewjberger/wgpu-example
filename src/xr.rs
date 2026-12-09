@@ -73,7 +73,7 @@ pub struct XrContext {
     _vk_instance: ash::Instance,
     _vk_entry: ash::Entry,
     resolution: (u32, u32),
-    player_position: nalgebra_glm::Vec3,
+    player_position: glam::Vec3,
     session_running: bool,
 }
 
@@ -764,7 +764,7 @@ impl XrContext {
                 right_trigger_action,
                 left_hand_space,
                 right_hand_space,
-                player_position: nalgebra_glm::vec3(0.0, 0.0, 0.0),
+                player_position: glam::Vec3::ZERO,
                 cube_vertex_buffer,
                 cube_index_buffer,
                 green_cube_vertex_buffer,
@@ -886,14 +886,13 @@ impl XrContext {
 
             if !views.is_empty() {
                 let head_pose = &views[0].pose;
-                let head_quat = nalgebra_glm::quat(
+                let head_quat = glam::Quat::from_xyzw(
                     head_pose.orientation.w,
                     head_pose.orientation.z,
                     head_pose.orientation.y,
                     head_pose.orientation.x,
                 );
-                let head_forward =
-                    nalgebra_glm::quat_rotate_vec3(&head_quat, &nalgebra_glm::vec3(0.0, 0.0, -1.0));
+                let head_forward = head_quat * glam::vec3(0.0, 0.0, -1.0);
                 let head_yaw = (-head_forward.x).atan2(-head_forward.z);
 
                 let move_speed = 2.0;
@@ -965,9 +964,9 @@ impl XrContext {
             usage: None,
         });
 
-        let mut view_matrices = [nalgebra_glm::Mat4::identity(); 2];
-        let mut projection_matrices = [nalgebra_glm::Mat4::identity(); 2];
-        let mut camera_positions = [nalgebra_glm::Vec3::zeros(); 2];
+        let mut view_matrices = [glam::Mat4::IDENTITY; 2];
+        let mut projection_matrices = [glam::Mat4::IDENTITY; 2];
+        let mut camera_positions = [glam::Vec3::ZERO; 2];
 
         for (view_index, view) in views.iter().enumerate().take(2) {
             let pose = &view.pose;
@@ -976,24 +975,18 @@ impl XrContext {
             let view_matrix = {
                 let rotation = {
                     let o = pose.orientation;
-                    let flip_x = nalgebra_glm::quat_angle_axis(
-                        180.0_f32.to_radians(),
-                        &nalgebra_glm::vec3(1.0, 0.0, 0.0),
-                    );
-                    let openxr_quat = nalgebra_glm::quat(o.w, o.z, o.y, o.x);
+                    let flip_x = glam::Quat::from_axis_angle(glam::Vec3::X, 180.0_f32.to_radians());
+                    let openxr_quat = glam::Quat::from_xyzw(o.w, o.z, o.y, o.x);
                     flip_x * openxr_quat
                 };
 
-                let translation =
-                    nalgebra_glm::vec3(-pose.position.x, pose.position.y, -pose.position.z);
+                let translation = glam::vec3(-pose.position.x, pose.position.y, -pose.position.z);
 
                 let eye = translation + self.player_position;
-                let target = eye
-                    + nalgebra_glm::quat_rotate_vec3(&rotation, &nalgebra_glm::vec3(0.0, 0.0, 1.0));
-                let up =
-                    nalgebra_glm::quat_rotate_vec3(&rotation, &nalgebra_glm::vec3(0.0, 1.0, 0.0));
+                let target = eye + rotation * glam::Vec3::Z;
+                let up = rotation * glam::Vec3::Y;
 
-                nalgebra_glm::look_at_rh(&eye, &target, &up)
+                glam::camera::rh::view::look_at_mat4(eye, target, up)
             };
 
             let projection_matrix = {
@@ -1015,21 +1008,16 @@ impl XrContext {
                 let a33 = -far / (far - near);
                 let a43 = -(far * near) / (far - near);
 
-                let mut proj = nalgebra_glm::Mat4::zeros();
-                proj[(0, 0)] = a11;
-                proj[(1, 1)] = a22;
-                proj[(0, 2)] = a31;
-                proj[(1, 2)] = a32;
-                proj[(2, 2)] = a33;
-                proj[(2, 3)] = a43;
-                proj[(3, 2)] = -1.0;
-
-                proj
+                glam::Mat4::from_cols(
+                    glam::vec4(a11, 0.0, 0.0, 0.0),
+                    glam::vec4(0.0, a22, 0.0, 0.0),
+                    glam::vec4(a31, a32, a33, -1.0),
+                    glam::vec4(0.0, 0.0, a43, 0.0),
+                )
             };
 
             let camera_position = {
-                let translation =
-                    nalgebra_glm::vec3(-pose.position.x, pose.position.y, -pose.position.z);
+                let translation = glam::vec3(-pose.position.x, pose.position.y, -pose.position.z);
                 translation + self.player_position
             };
 
@@ -1040,10 +1028,13 @@ impl XrContext {
 
         let sky_uniform = SkyUniform {
             proj_inv: [
-                nalgebra_glm::inverse(&projection_matrices[0]).into(),
-                nalgebra_glm::inverse(&projection_matrices[1]).into(),
+                projection_matrices[0].inverse().to_cols_array_2d(),
+                projection_matrices[1].inverse().to_cols_array_2d(),
             ],
-            view: [view_matrices[0].into(), view_matrices[1].into()],
+            view: [
+                view_matrices[0].to_cols_array_2d(),
+                view_matrices[1].to_cols_array_2d(),
+            ],
         };
         queue.write_buffer(
             &self.sky_uniform_buffer,
@@ -1080,12 +1071,12 @@ impl XrContext {
 
         queue.submit(std::iter::once(sky_encoder.finish()));
 
-        let model_translation = nalgebra_glm::translation(&nalgebra_glm::vec3(0.0, 1.5, 2.0));
+        let model_translation = glam::Mat4::from_translation(glam::vec3(0.0, 1.5, 2.0));
         let model = model_translation * scene.model;
         let triangle_uniform = MeshUniform {
             mvp: [
-                (projection_matrices[0] * view_matrices[0] * model).into(),
-                (projection_matrices[1] * view_matrices[1] * model).into(),
+                (projection_matrices[0] * view_matrices[0] * model).to_cols_array_2d(),
+                (projection_matrices[1] * view_matrices[1] * model).to_cols_array_2d(),
             ],
         };
         queue.write_buffer(
@@ -1134,8 +1125,8 @@ impl XrContext {
 
         let grid_uniform = GridUniform {
             view_proj: [
-                (projection_matrices[0] * view_matrices[0]).into(),
-                (projection_matrices[1] * view_matrices[1]).into(),
+                (projection_matrices[0] * view_matrices[0]).to_cols_array_2d(),
+                (projection_matrices[1] * view_matrices[1]).to_cols_array_2d(),
             ],
             camera_world_pos: [
                 [
@@ -1211,28 +1202,25 @@ impl XrContext {
             let hand_pose = location.pose;
             let rotation = {
                 let o = hand_pose.orientation;
-                let flip_x = nalgebra_glm::quat_angle_axis(
-                    180.0_f32.to_radians(),
-                    &nalgebra_glm::vec3(1.0, 0.0, 0.0),
-                );
-                let openxr_quat = nalgebra_glm::quat(o.w, o.z, o.y, o.x);
+                let flip_x = glam::Quat::from_axis_angle(glam::Vec3::X, 180.0_f32.to_radians());
+                let openxr_quat = glam::Quat::from_xyzw(o.w, o.z, o.y, o.x);
                 flip_x * openxr_quat
             };
-            let translation = nalgebra_glm::vec3(
+            let translation = glam::vec3(
                 -hand_pose.position.x,
                 hand_pose.position.y,
                 -hand_pose.position.z,
             );
             let hand_world_position = translation + self.player_position;
 
-            let rotation_matrix = nalgebra_glm::quat_to_mat4(&rotation);
-            let translation_matrix = nalgebra_glm::translation(&hand_world_position);
+            let rotation_matrix = glam::Mat4::from_quat(rotation);
+            let translation_matrix = glam::Mat4::from_translation(hand_world_position);
             let hand_model = translation_matrix * rotation_matrix;
 
             let left_hand_uniform = MeshUniform {
                 mvp: [
-                    (projection_matrices[0] * view_matrices[0] * hand_model).into(),
-                    (projection_matrices[1] * view_matrices[1] * hand_model).into(),
+                    (projection_matrices[0] * view_matrices[0] * hand_model).to_cols_array_2d(),
+                    (projection_matrices[1] * view_matrices[1] * hand_model).to_cols_array_2d(),
                 ],
             };
             queue.write_buffer(
@@ -1307,28 +1295,25 @@ impl XrContext {
             let hand_pose = location.pose;
             let rotation = {
                 let o = hand_pose.orientation;
-                let flip_x = nalgebra_glm::quat_angle_axis(
-                    180.0_f32.to_radians(),
-                    &nalgebra_glm::vec3(1.0, 0.0, 0.0),
-                );
-                let openxr_quat = nalgebra_glm::quat(o.w, o.z, o.y, o.x);
+                let flip_x = glam::Quat::from_axis_angle(glam::Vec3::X, 180.0_f32.to_radians());
+                let openxr_quat = glam::Quat::from_xyzw(o.w, o.z, o.y, o.x);
                 flip_x * openxr_quat
             };
-            let translation = nalgebra_glm::vec3(
+            let translation = glam::vec3(
                 -hand_pose.position.x,
                 hand_pose.position.y,
                 -hand_pose.position.z,
             );
             let hand_world_position = translation + self.player_position;
 
-            let rotation_matrix = nalgebra_glm::quat_to_mat4(&rotation);
-            let translation_matrix = nalgebra_glm::translation(&hand_world_position);
+            let rotation_matrix = glam::Mat4::from_quat(rotation);
+            let translation_matrix = glam::Mat4::from_translation(hand_world_position);
             let hand_model = translation_matrix * rotation_matrix;
 
             let right_hand_uniform = MeshUniform {
                 mvp: [
-                    (projection_matrices[0] * view_matrices[0] * hand_model).into(),
-                    (projection_matrices[1] * view_matrices[1] * hand_model).into(),
+                    (projection_matrices[0] * view_matrices[0] * hand_model).to_cols_array_2d(),
+                    (projection_matrices[1] * view_matrices[1] * hand_model).to_cols_array_2d(),
                 ],
             };
             queue.write_buffer(
@@ -1465,11 +1450,7 @@ pub fn run_xr() -> Result<(), Box<dyn std::error::Error>> {
         let delta_time = (now - last_render_time).as_secs_f32();
         last_render_time = now;
 
-        scene.model = nalgebra_glm::rotate(
-            &scene.model,
-            30_f32.to_radians() * delta_time,
-            &nalgebra_glm::Vec3::y(),
-        );
+        scene.model *= glam::Mat4::from_axis_angle(glam::Vec3::Y, 30_f32.to_radians() * delta_time);
 
         let frame_state = match xr_context.wait_frame() {
             Ok(frame_state) => frame_state,

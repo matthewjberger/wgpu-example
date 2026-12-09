@@ -43,9 +43,9 @@ struct WebXrContext {
     sky_uniform_buffer: wgpu::Buffer,
     sky_bind_group: wgpu::BindGroup,
     sky_pipeline: wgpu::RenderPipeline,
-    player_position: nalgebra_glm::Vec3,
-    left_controller_position: Option<nalgebra_glm::Vec3>,
-    right_controller_position: Option<nalgebra_glm::Vec3>,
+    player_position: glam::Vec3,
+    left_controller_position: Option<glam::Vec3>,
+    right_controller_position: Option<glam::Vec3>,
     left_trigger_value: f32,
     right_trigger_value: f32,
     cached_render_texture: Option<(u32, u32, wgpu::Texture)>,
@@ -307,7 +307,7 @@ impl WebXrContext {
             sky_uniform_buffer,
             sky_bind_group,
             sky_pipeline,
-            player_position: nalgebra_glm::vec3(0.0, 0.0, 0.0),
+            player_position: glam::vec3(0.0, 0.0, 0.0),
             left_controller_position: None,
             right_controller_position: None,
             left_trigger_value: 0.0,
@@ -326,11 +326,7 @@ impl WebXrContext {
 
         self.update_input_sources(frame)?;
 
-        self.scene.model = nalgebra_glm::rotate(
-            &self.scene.model,
-            0.5_f32.to_radians(),
-            &nalgebra_glm::Vec3::y(),
-        );
+        self.scene.model *= glam::Mat4::from_axis_angle(glam::Vec3::Y, 0.5_f32.to_radians());
 
         for view_index in 0..views.length() {
             let view_js = views.get(view_index);
@@ -350,46 +346,45 @@ impl WebXrContext {
         Ok(())
     }
 
-    fn get_projection_matrix(&self, view: &web_sys::XrView) -> nalgebra_glm::Mat4 {
+    fn get_projection_matrix(&self, view: &web_sys::XrView) -> glam::Mat4 {
         let proj_array = view.projection_matrix();
         let mut values = [0.0f32; 16];
 
         values.copy_from_slice(&proj_array[..16]);
 
-        nalgebra_glm::Mat4::from_column_slice(&values)
+        glam::Mat4::from_cols_array(&values)
     }
 
-    fn get_view_matrix(&self, view: &web_sys::XrView) -> nalgebra_glm::Mat4 {
+    fn get_view_matrix(&self, view: &web_sys::XrView) -> glam::Mat4 {
         let transform = view.transform();
         let position = transform.position();
         let orientation = transform.orientation();
 
-        let rotation = nalgebra_glm::quat(
+        let rotation = glam::Quat::from_xyzw(
             orientation.w() as f32,
             orientation.x() as f32,
             orientation.y() as f32,
             orientation.z() as f32,
         );
 
-        let translation = nalgebra_glm::vec3(
+        let translation = glam::vec3(
             -position.x() as f32,
             position.y() as f32,
             -position.z() as f32,
         );
 
         let eye = translation + self.player_position;
-        let target =
-            eye + nalgebra_glm::quat_rotate_vec3(&rotation, &nalgebra_glm::vec3(0.0, 0.0, 1.0));
-        let up = nalgebra_glm::quat_rotate_vec3(&rotation, &nalgebra_glm::vec3(0.0, 1.0, 0.0));
+        let target = eye + rotation * glam::vec3(0.0, 0.0, 1.0);
+        let up = rotation * glam::vec3(0.0, 1.0, 0.0);
 
-        nalgebra_glm::look_at_rh(&eye, &target, &up)
+        glam::camera::rh::view::look_at_mat4(eye, target, up)
     }
 
     fn render_view(
         &mut self,
         viewport: &web_sys::XrViewport,
-        projection_matrix: &nalgebra_glm::Mat4,
-        view_matrix: &nalgebra_glm::Mat4,
+        projection_matrix: &glam::Mat4,
+        view_matrix: &glam::Mat4,
     ) -> Result<(), JsValue> {
         let width = viewport.width() as u32;
         let height = viewport.height() as u32;
@@ -467,12 +462,12 @@ impl WebXrContext {
             .2
             .create_view(&wgpu::TextureViewDescriptor::default());
 
-        let camera_position = nalgebra_glm::vec3(0.0, 1.7, 0.0) + self.player_position;
+        let camera_position = glam::vec3(0.0, 1.7, 0.0) + self.player_position;
 
         let sky_uniform = SkyUniform {
-            proj: (*projection_matrix).into(),
-            proj_inv: nalgebra_glm::inverse(projection_matrix).into(),
-            view: (*view_matrix).into(),
+            proj: projection_matrix.to_cols_array_2d(),
+            proj_inv: projection_matrix.inverse().to_cols_array_2d(),
+            view: view_matrix.to_cols_array_2d(),
             cam_pos: [camera_position.x, camera_position.y, camera_position.z, 1.0],
         };
         self.queue.write_buffer(
@@ -512,9 +507,9 @@ impl WebXrContext {
 
         self.queue.submit(std::iter::once(sky_encoder.finish()));
 
-        let model_translation = nalgebra_glm::translation(&nalgebra_glm::vec3(0.0, 1.5, 2.0));
+        let model_translation = glam::Mat4::from_translation(glam::vec3(0.0, 1.5, 2.0));
         let model = model_translation * self.scene.model;
-        let triangle_mvp = projection_matrix * view_matrix * model;
+        let triangle_mvp = *projection_matrix * *view_matrix * model;
         self.scene.uniform.update_buffer(
             &self.queue,
             0,
@@ -559,7 +554,7 @@ impl WebXrContext {
             .submit(std::iter::once(triangle_encoder.finish()));
 
         let grid_uniform = GridUniform {
-            view_proj: (projection_matrix * view_matrix).into(),
+            view_proj: (*projection_matrix * *view_matrix).to_cols_array_2d(),
             camera_world_pos: [camera_position.x, camera_position.y, camera_position.z],
             grid_size: 100.0,
             grid_min_pixels: 2.0,
@@ -710,13 +705,13 @@ impl WebXrContext {
         &mut self,
         view_texture: &wgpu::TextureView,
         depth_view: &wgpu::TextureView,
-        projection_matrix: &nalgebra_glm::Mat4,
-        view_matrix: &nalgebra_glm::Mat4,
-        controller_position: &nalgebra_glm::Vec3,
+        projection_matrix: &glam::Mat4,
+        view_matrix: &glam::Mat4,
+        controller_position: &glam::Vec3,
         trigger_pulled: bool,
     ) {
-        let translation_matrix = nalgebra_glm::translation(controller_position);
-        let hand_mvp = projection_matrix * view_matrix * translation_matrix;
+        let translation_matrix = glam::Mat4::from_translation(*controller_position);
+        let hand_mvp = *projection_matrix * *view_matrix * translation_matrix;
         self.scene
             .uniform
             .update_buffer(&self.queue, 0, crate::UniformBuffer { mvp: hand_mvp });
@@ -782,7 +777,7 @@ impl WebXrContext {
                     let transform = pose.transform();
                     let position = transform.position();
 
-                    let controller_pos = nalgebra_glm::vec3(
+                    let controller_pos = glam::vec3(
                         position.x() as f32,
                         position.y() as f32,
                         position.z() as f32,
