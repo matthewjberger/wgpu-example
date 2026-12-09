@@ -23,13 +23,12 @@ winit = "0.31.0-beta.5"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 ash = { version = "0.38", optional = true }
-env_logger = "0.11.13"
-gpu-allocator = { version = "0.28", optional = true }
 pollster = "1.0.3"
 wgpu-hal = { version = "31", features = ["vulkan"], optional = true }
 
 [target.'cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))'.dependencies]
-openxr = { version = "0.23", features = ["static", "loaded"], optional = true }
+env_logger = "0.11.13"
+openxr ={ version = "0.23", features = ["static", "loaded"], optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 console_error_panic_hook = "0.1.7"
@@ -47,7 +46,7 @@ openxr = { version = "0.23", default-features = false, features = ["loaded"], op
 
 [features]
 default = ["wgpu/default"]
-openxr = ["dep:openxr", "dep:ash", "dep:wgpu-hal", "dep:gpu-allocator"]
+openxr = ["dep:openxr", "dep:ash", "dep:wgpu-hal"]
 webgl = ["wgpu/webgl"]
 webgpu = ["wgpu/webgpu"]
 android = ["wgpu/vulkan"]
