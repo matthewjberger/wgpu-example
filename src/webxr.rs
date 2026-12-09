@@ -387,39 +387,37 @@ fn request_animation_frame(state: Rc<RefCell<WebXrState>>, session: XrSession) {
                     let position = transform.position();
                     let orientation = transform.orientation();
 
-                    let projection = nalgebra_glm::Mat4::from_column_slice(&projection_matrix);
+                    let projection = glam::Mat4::from_cols_slice(&projection_matrix);
 
-                    let eye_position = nalgebra_glm::vec3(
+                    let eye_position = glam::vec3(
                         position.x() as f32,
                         position.y() as f32,
                         position.z() as f32,
                     );
 
-                    let eye_orientation = nalgebra_glm::quat(
+                    let eye_orientation = glam::Quat::from_xyzw(
                         orientation.w() as f32,
                         orientation.x() as f32,
                         orientation.y() as f32,
                         orientation.z() as f32,
                     );
 
-                    let rotation_matrix = nalgebra_glm::quat_to_mat4(&eye_orientation);
-                    let translation_matrix = nalgebra_glm::translation(&eye_position);
+                    let rotation_matrix = glam::Mat4::from_quat(eye_orientation);
+                    let translation_matrix = glam::Mat4::from_translation(eye_position);
                     let view_matrix_inv = translation_matrix * rotation_matrix;
-                    let view_matrix = nalgebra_glm::inverse(&view_matrix_inv);
+                    let view_matrix = view_matrix_inv.inverse();
 
                     let model_translation =
-                        nalgebra_glm::translation(&nalgebra_glm::vec3(0.0, 1.5, -2.0));
-                    let model_rotation_matrix = nalgebra_glm::rotation(
-                        state.model_rotation,
-                        &nalgebra_glm::vec3(0.0, 1.0, 0.0),
-                    );
+                        glam::Mat4::from_translation(glam::vec3(0.0, 1.5, -2.0));
+                    let model_rotation_matrix =
+                        glam::Mat4::from_axis_angle(glam::Vec3::Y, state.model_rotation);
                     let model_matrix = model_translation * model_rotation_matrix;
 
                     let mvp = projection * view_matrix * model_matrix;
 
                     gl.use_program(Some(program));
 
-                    let mvp_array: [f32; 16] = mvp.as_slice().try_into().unwrap();
+                    let mvp_array = mvp.to_cols_array();
                     gl.uniform_matrix4fv_with_f32_array(Some(mvp_location), false, &mvp_array);
 
                     gl.bind_buffer(WebGl2RenderingContext::ARRAY_BUFFER, Some(vertex_buffer));

@@ -80,10 +80,8 @@ run-webxr:
 # Install Android tooling
 init-android:
     rustup target add aarch64-linux-android
-    rustup target add armv7-linux-androideabi
-    rustup target add i686-linux-android
     rustup target add x86_64-linux-android
-    cargo install --git https://github.com/rust-mobile/xbuild --bin x --locked
+    cargo install --git https://github.com/rust-mobile/xbuild --bin x --locked --force
 
 # Pair with Android device for wireless debugging (provide IP:port from pairing screen)
 pair-android address:
@@ -115,6 +113,11 @@ install-android device:
     x build --release --arch arm64 --features android --device adb:{{device}}
     adb -s {{device}} install -r target/x/release/android/app_core.apk
 
+# Install the OpenXR app on a connected Meta Quest
+install-android-openxr device:
+    x build --release --arch arm64 --features android-openxr --device adb:{{device}}
+    adb -s {{device}} install -r target/x/release/android/app_core.apk
+
 # Run the app on connected Android device
 run-android device:
     x run --release --arch arm64 --features android --device adb:{{device}}
@@ -122,6 +125,10 @@ run-android device:
 # Run the app on a connected Android x86_64 device or emulator
 run-android-x64 device: _ensure-libs-x64
     x run --release --arch x64 --features android --device adb:{{device}}
+
+# Run the OpenXR app on a connected Meta Quest
+run-android-openxr device:
+    x run --release --arch arm64 --features android-openxr --device adb:{{device}}
 
 # Start a local Android emulator with host GPU (avd is the AVD name from `just list-android-emulators`)
 [unix]
