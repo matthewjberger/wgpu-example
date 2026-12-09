@@ -1,7 +1,6 @@
 use std::iter;
 use std::sync::Arc;
 
-use nalgebra_glm as glm;
 use web_time::Instant;
 use winit::{
     application::ApplicationHandler,
@@ -31,8 +30,8 @@ struct Vertex {
 #[repr(C)]
 #[derive(Copy, Clone, bytemuck::Pod, bytemuck::Zeroable)]
 struct Uniforms {
-    view_inverse: glm::Mat4,
-    proj_inverse: glm::Mat4,
+    view_inverse: glam::Mat4,
+    proj_inverse: glam::Mat4,
     light_pos: [f32; 4],
     params: [f32; 4],
     frame: [u32; 4],
@@ -53,13 +52,13 @@ impl Camera {
         }
     }
 
-    fn eye(&self) -> glm::Vec3 {
-        let center = glm::vec3(0.0, 1.0, 0.0);
+    fn eye(&self) -> glam::Vec3 {
+        let center = glam::vec3(0.0, 1.0, 0.0);
         let cos_pitch = self.pitch.cos();
         let sin_pitch = self.pitch.sin();
         let cos_yaw = self.yaw.cos();
         let sin_yaw = self.yaw.sin();
-        glm::vec3(
+        glam::vec3(
             center.x + self.distance * cos_pitch * cos_yaw,
             center.y + self.distance * sin_pitch,
             center.z + self.distance * cos_pitch * sin_yaw,
@@ -67,11 +66,11 @@ impl Camera {
     }
 }
 
-fn look_at_rh(eye: glm::Vec3, center: glm::Vec3, up: glm::Vec3) -> glm::Mat4 {
-    let forward = glm::normalize(&(center - eye));
-    let side = glm::normalize(&glm::cross(&forward, &up));
-    let real_up = glm::cross(&side, &forward);
-    glm::Mat4::from_column_slice(&[
+fn look_at_rh(eye: glam::Vec3, center: glam::Vec3, up: glam::Vec3) -> glam::Mat4 {
+    let forward = (center - eye).normalize();
+    let side = forward.cross(up).normalize();
+    let real_up = side.cross(forward);
+    glam::Mat4::from_cols_array(&[
         side.x,
         real_up.x,
         -forward.x,
@@ -84,16 +83,16 @@ fn look_at_rh(eye: glm::Vec3, center: glm::Vec3, up: glm::Vec3) -> glm::Mat4 {
         real_up.z,
         -forward.z,
         0.0,
-        -glm::dot(&side, &eye),
-        -glm::dot(&real_up, &eye),
-        glm::dot(&forward, &eye),
+        -side.dot(eye),
+        -real_up.dot(eye),
+        forward.dot(eye),
         1.0,
     ])
 }
 
-fn perspective_vk(fov_y: f32, aspect: f32, z_near: f32, z_far: f32) -> glm::Mat4 {
+fn perspective_vk(fov_y: f32, aspect: f32, z_near: f32, z_far: f32) -> glam::Mat4 {
     let tangent = (fov_y * 0.5).tan();
-    glm::Mat4::from_column_slice(&[
+    glam::Mat4::from_cols_array(&[
         1.0 / (aspect * tangent),
         0.0,
         0.0,
@@ -955,15 +954,15 @@ impl RayTracer {
         let aspect = self.surface_config.width as f32 / self.surface_config.height.max(1) as f32;
         let view = look_at_rh(
             self.camera.eye(),
-            glm::vec3(0.0, 1.0, 0.0),
-            glm::vec3(0.0, 1.0, 0.0),
+            glam::vec3(0.0, 1.0, 0.0),
+            glam::vec3(0.0, 1.0, 0.0),
         );
         let projection = perspective_vk(60_f32.to_radians(), aspect, 0.1, 100.0);
 
         let time = self.start_time.elapsed().as_secs_f32();
         let uniforms = Uniforms {
-            view_inverse: glm::inverse(&view),
-            proj_inverse: glm::inverse(&projection),
+            view_inverse: view.inverse(),
+            proj_inverse: projection.inverse(),
             light_pos: [
                 LIGHT_POSITION[0],
                 LIGHT_POSITION[1],

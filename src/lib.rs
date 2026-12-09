@@ -784,7 +784,7 @@ impl Gpu {
 }
 
 pub struct Scene {
-    pub model: nalgebra_glm::Mat4,
+    pub model: glam::Mat4,
     pub vertex_buffer: wgpu::Buffer,
     pub index_buffer: wgpu::Buffer,
     pub uniform: UniformBinding,
@@ -812,7 +812,7 @@ impl Scene {
         let uniform = UniformBinding::new(device);
         let pipeline = Self::create_pipeline(device, surface_format, &uniform);
         Self {
-            model: nalgebra_glm::Mat4::identity(),
+            model: glam::Mat4::IDENTITY,
             uniform,
             pipeline,
             vertex_buffer,
@@ -831,18 +831,18 @@ impl Scene {
     }
 
     pub fn update(&mut self, queue: &wgpu::Queue, aspect_ratio: f32, delta_time: f32) {
-        let projection =
-            nalgebra_glm::perspective_lh_zo(aspect_ratio, 80_f32.to_radians(), 0.1, 1000.0);
-        let view = nalgebra_glm::look_at_lh(
-            &nalgebra_glm::vec3(0.0, 0.0, 3.0),
-            &nalgebra_glm::vec3(0.0, 0.0, 0.0),
-            &nalgebra_glm::Vec3::y(),
+        let projection = glam::camera::lh::proj::directx::perspective(
+            80_f32.to_radians(),
+            aspect_ratio,
+            0.1,
+            1000.0,
         );
-        self.model = nalgebra_glm::rotate(
-            &self.model,
-            30_f32.to_radians() * delta_time,
-            &nalgebra_glm::Vec3::y(),
+        let view = glam::camera::lh::view::look_at_mat4(
+            glam::vec3(0.0, 0.0, 3.0),
+            glam::vec3(0.0, 0.0, 0.0),
+            glam::Vec3::Y,
         );
+        self.model *= glam::Mat4::from_axis_angle(glam::Vec3::Y, 30_f32.to_radians() * delta_time);
         self.uniform.update_buffer(
             queue,
             0,
@@ -938,7 +938,7 @@ impl Vertex {
 #[repr(C)]
 #[derive(Default, Debug, Copy, Clone, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct UniformBuffer {
-    mvp: nalgebra_glm::Mat4,
+    mvp: glam::Mat4,
 }
 
 pub struct UniformBinding {
