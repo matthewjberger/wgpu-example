@@ -1,3 +1,6 @@
+import package::math::glsl_mod;
+import package::random::rnd;
+
 enable wgpu_ray_query;
 
 struct CameraProperties {
@@ -41,23 +44,9 @@ struct Basis {
     bitangent: vec3<f32>,
 };
 
-fn pcg(state: ptr<function, u32>) -> u32 {
-    *state = *state * 747796405u + 2891336453u;
-    let word = ((*state >> ((*state >> 28u) + 4u)) ^ *state) * 277803737u;
-    return (word >> 22u) ^ word;
-}
-
-fn rnd(state: ptr<function, u32>) -> f32 {
-    return f32(pcg(state)) * (1.0 / 4294967296.0);
-}
-
 fn sky_color(direction: vec3<f32>) -> vec3<f32> {
     let height = 0.5 * (normalize(direction).y + 1.0);
     return mix(vec3<f32>(0.98, 0.86, 0.72), vec3<f32>(0.16, 0.24, 0.46), height);
-}
-
-fn glsl_mod(value: f32, modulus: f32) -> f32 {
-    return value - modulus * floor(value / modulus);
 }
 
 fn checker(position: vec3<f32>) -> vec3<f32> {

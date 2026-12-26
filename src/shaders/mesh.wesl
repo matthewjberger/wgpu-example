@@ -1,5 +1,6 @@
 struct Uniform {
-    mvp: array<mat4x4<f32>, 2>,
+    @if(multiview) mvp: array<mat4x4<f32>, 2>,
+    @else mvp: mat4x4<f32>,
 };
 
 @group(0) @binding(0)
@@ -16,10 +17,15 @@ struct VertexOutput {
 };
 
 @vertex
-fn vertex_main(vert: VertexInput, @builtin(view_index) view: u32) -> VertexOutput {
+fn vertex_main(vert: VertexInput, @if(multiview) @builtin(view_index) view: u32) -> VertexOutput {
     var out: VertexOutput;
     out.color = vert.color;
-    out.position = ubo.mvp[view] * vert.position;
+    @if(multiview) {
+        out.position = ubo.mvp[view] * vert.position;
+    }
+    @else {
+        out.position = ubo.mvp * vert.position;
+    }
     return out;
 }
 

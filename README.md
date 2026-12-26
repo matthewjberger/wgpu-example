@@ -1,6 +1,6 @@
-# Rust / Winit / Wgpu Triangle
+# Rust / Winit / Wgpu / WESL Triangle
 
-A cross-platform [Rust](https://www.rust-lang.org/) graphics demo using [wgpu](https://wgpu.rs/) to render a spinning triangle. Supports native desktop, WebGL/WebGPU ([WASM](https://webassembly.org/)), Android, Steam Deck, [OpenXR](https://www.khronos.org/openxr/) VR with hand tracking, and a real-time [hardware ray tracing](#hardware-ray-tracing) demo (`just run-rt`).
+A cross-platform [Rust](https://www.rust-lang.org/) graphics demo using [wgpu](https://wgpu.rs/) to render a spinning triangle. Supports native desktop, WebGL/WebGPU ([WASM](https://webassembly.org/)), Android, Steam Deck, [OpenXR](https://www.khronos.org/openxr/) VR with hand tracking, and a real-time [hardware ray tracing](#hardware-ray-tracing) demo (`just run-rt`). The shaders are written in [WESL](https://wesl-lang.dev/).
 
 > **Related Projects:**
 > - [Nightshade](https://github.com/matthewjberger/nightshade) - Game engine based on this boilerplate
@@ -42,6 +42,14 @@ All platforms are driven through the [`justfile`](./justfile). Run `just` (no ar
 | OpenXR VR (Quest)   | `just run-android-openxr DEVICE_ID` | `just build-android-openxr` |
 
 First-time setup per platform: `just init-wasm`, `just init-android`, `just init-steamdeck`.
+
+## Shaders
+
+The shaders are [WESL](https://wesl-lang.dev/) modules in [`src/shaders`](./src/shaders). The build script compiles them to WGSL with the [`wesl`](https://crates.io/crates/wesl) crate, so every platform gets plain WGSL strings and reads no shader files at run time.
+
+- **Imports** share functions between shaders.
+- **Conditional translation** (`@if`) makes the single-view and the multiview variant of the mesh shader from one source file.
+- The `naga-ext` feature of the `wesl` crate accepts the wgpu-only syntax that the OpenXR and ray tracing shaders use.
 
 ## Platform Setup
 

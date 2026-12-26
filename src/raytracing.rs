@@ -641,8 +641,8 @@ impl RayTracer {
 
         let compute_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("Ray Tracing Shader"),
-            source: wgpu::ShaderSource::Wgsl(std::borrow::Cow::Borrowed(include_str!(
-                "raytrace.wgsl"
+            source: wgpu::ShaderSource::Wgsl(std::borrow::Cow::Borrowed(wesl_core::include_wesl!(
+                "raytrace"
             ))),
         });
 
@@ -690,7 +690,9 @@ impl RayTracer {
 
         let blit_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("Blit Shader"),
-            source: wgpu::ShaderSource::Wgsl(std::borrow::Cow::Borrowed(include_str!("blit.wgsl"))),
+            source: wgpu::ShaderSource::Wgsl(std::borrow::Cow::Borrowed(wesl_core::include_wesl!(
+                "blit"
+            ))),
         });
 
         let blit_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {

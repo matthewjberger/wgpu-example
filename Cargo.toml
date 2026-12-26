@@ -18,8 +18,12 @@ bytemuck = { version = "1.25.2", features = ["derive"] }
 glam = { version = "0.34.3", features = ["bytemuck", "serde"] }
 log = "0.4.35"
 web-time = "1.1.0"
-wgpu = { version = "31", default-features = false }
+wesl-core = "0.1.0"
+wgpu ={ version = "31", default-features = false }
 winit = "0.31.0-beta.5"
+
+[build-dependencies]
+wesl = { version = "0.6.0", features = ["naga-ext"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 ash = { version = "0.38", optional = true }

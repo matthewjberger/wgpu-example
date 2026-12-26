@@ -1,3 +1,5 @@
+import package::math::glsl_mod;
+
 struct Uniform {
     view_proj: array<mat4x4<f32>, 2>,
     camera_world_pos: array<vec4<f32>, 2>,
@@ -54,11 +56,6 @@ fn vertex_main(@builtin(vertex_index) vertex_index: u32, @builtin(view_index) vi
     return output;
 }
 
-fn mod_pos(pos: f32, size: f32) -> f32 {
-    return pos - size * floor(pos / size);
-}
-
-
 @fragment
 fn fragment_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let dvx = vec2<f32>(dpdx(in.world_pos.x), dpdy(in.world_pos.x));
@@ -77,20 +74,20 @@ fn fragment_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let dudv4 = dudv * 8.0;
 
     let mod_lod0 = vec2<f32>(
-        mod_pos(in.world_pos.x, cell_size_lod0),
-        mod_pos(in.world_pos.z, cell_size_lod0)
+        glsl_mod(in.world_pos.x, cell_size_lod0),
+        glsl_mod(in.world_pos.z, cell_size_lod0)
     ) / dudv4;
     let lod0_alpha = max2(vec2<f32>(1.0) - abs(saturate(mod_lod0) * 2.0 - vec2<f32>(1.0)));
 
     let mod_lod1 = vec2<f32>(
-        mod_pos(in.world_pos.x, cell_size_lod1),
-        mod_pos(in.world_pos.z, cell_size_lod1)
+        glsl_mod(in.world_pos.x, cell_size_lod1),
+        glsl_mod(in.world_pos.z, cell_size_lod1)
     ) / dudv4;
     let lod1_alpha = max2(vec2<f32>(1.0) - abs(saturate(mod_lod1) * 2.0 - vec2<f32>(1.0)));
 
     let mod_lod2 = vec2<f32>(
-        mod_pos(in.world_pos.x, cell_size_lod2),
-        mod_pos(in.world_pos.z, cell_size_lod2)
+        glsl_mod(in.world_pos.x, cell_size_lod2),
+        glsl_mod(in.world_pos.z, cell_size_lod2)
     ) / dudv4;
     let lod2_alpha = max2(vec2<f32>(1.0) - abs(saturate(mod_lod2) * 2.0 - vec2<f32>(1.0)));
 

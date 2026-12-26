@@ -533,7 +533,12 @@ impl XrContext {
             label: Some("Mesh Bind Group"),
         });
 
-        let mesh_shader = wgpu_device.create_shader_module(wgpu::include_wgsl!("mesh.wgsl"));
+        let mesh_shader = wgpu_device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("mesh.wesl"),
+            source: wgpu::ShaderSource::Wgsl(std::borrow::Cow::Borrowed(wesl_core::include_wesl!(
+                "mesh_multiview"
+            ))),
+        });
 
         let mesh_pipeline_layout =
             wgpu_device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -615,7 +620,12 @@ impl XrContext {
             label: Some("Grid Bind Group"),
         });
 
-        let grid_shader = wgpu_device.create_shader_module(wgpu::include_wgsl!("grid.wgsl"));
+        let grid_shader = wgpu_device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("grid.wesl"),
+            source: wgpu::ShaderSource::Wgsl(std::borrow::Cow::Borrowed(wesl_core::include_wesl!(
+                "grid"
+            ))),
+        });
 
         let grid_pipeline_layout =
             wgpu_device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -706,7 +716,12 @@ impl XrContext {
             label: Some("Sky Bind Group"),
         });
 
-        let sky_shader = wgpu_device.create_shader_module(wgpu::include_wgsl!("sky.wgsl"));
+        let sky_shader = wgpu_device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("sky.wesl"),
+            source: wgpu::ShaderSource::Wgsl(std::borrow::Cow::Borrowed(wesl_core::include_wesl!(
+                "sky"
+            ))),
+        });
 
         let sky_pipeline_layout =
             wgpu_device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
