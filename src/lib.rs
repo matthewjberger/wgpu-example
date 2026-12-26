@@ -98,7 +98,8 @@ impl ApplicationHandler for App {
         }
 
         #[cfg(not(target_arch = "wasm32"))]
-        let attributes = WindowAttributes::default().with_title("Standalone Winit/Wgpu Example");
+        let attributes =
+            WindowAttributes::default().with_title("Standalone Winit/Wgpu/WESL Example");
 
         #[cfg(target_arch = "wasm32")]
         let (attributes, canvas_width, canvas_height) = {

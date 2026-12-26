@@ -1064,7 +1064,7 @@ impl ApplicationHandler for RayTracingApp {
             return;
         }
         let attributes = WindowAttributes::default()
-            .with_title("Wgpu Hardware Ray Tracing")
+            .with_title("Wgpu/WESL Hardware Ray Tracing")
             .with_surface_size(PhysicalSize::new(WIDTH, HEIGHT))
             .with_resizable(false);
         let window: Arc<dyn Window> = Arc::from(event_loop.create_window(attributes).unwrap());
